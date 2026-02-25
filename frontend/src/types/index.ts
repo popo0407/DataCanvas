@@ -19,10 +19,10 @@ export type GraphType = 'bar' | 'line' | 'pie' | 'table';
 export type MetricType = 'sum' | 'avg' | 'max' | 'min';
 
 /** パラメータ型 */
-export type ParameterType = 'date' | 'number' | 'enum' | 'master_ref' | 'search_ref' | 'dependent_ref';
+export type ParameterType = 'date' | 'number' | 'enum' | 'master_ref' | 'search_ref' | 'dependent_ref' | 'time';
 
 /** パラメータUI種別 */
-export type ParameterUIType = 'calendar' | 'text' | 'spinner' | 'dropdown' | 'search_select' | 'dynamic_checkbox';
+export type ParameterUIType = 'calendar' | 'text' | 'spinner' | 'dropdown' | 'search_select' | 'dynamic_checkbox' | 'time_input';
 
 /** パラメータ定義 */
 export interface ParameterDef {
@@ -32,9 +32,18 @@ export interface ParameterDef {
   uiType: ParameterUIType;
   required: boolean;
   defaultValue?: string;
+  /** 選択肢（type=enum 時） */
   options?: { value: string; label: string }[];
   masterTable?: string;
   dependsOn?: string;
+  /** AIチャットでユーザーへ表示するプロンプト説明 */
+  description?: string;
+  /** 数値型の最小値 */
+  min?: number;
+  /** 数値型の最大値 */
+  max?: number;
+  /** 時刻型のフォーマット例: 'HH:mm' | 'HHmm' */
+  timeFormat?: string;
 }
 
 /** グラフパネル */
@@ -110,6 +119,8 @@ export interface Template {
   templateName: string;
   businessCategory: string;
   description: string;
+  /** SQL文テンプレート（:param_name 形式のプレースホルダー） */
+  sqlTemplate?: string;
   availableColumns: { key: string; displayName: string; type: string; unit?: string }[];
   parameterSchema: ParameterDef[];
 }

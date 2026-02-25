@@ -74,8 +74,22 @@ export const mockTemplates: MockTemplate[] = [
     templateId: 't_daily_production',
     templateName: '日別生産数',
     businessCategory: '生産',
-    description: '指定期間・工場・ラインの日別の生産数・良品数・不良数を集計',
+    description: '指定期間・工場・ラインの日別の生産数・良品数・不良数を集計します。機種ごとのフィルタも可能です。',
     keywords: ['生産', '生産数', '製造', '本数', '個数', '出来高'],
+    sqlTemplate: `SELECT
+  MK_DATE,
+  MODEL_NO,
+  SUM(TOTAL_COUNT)  AS total_count,
+  SUM(TOTAL_GOOD)   AS total_good,
+  SUM(TOTAL_DEFECT) AS total_defect
+FROM PRODUCTION_DAILY
+WHERE MK_DATE BETWEEN :start_date AND :end_date
+  AND STA_NO1 = :sta_no1
+  AND STA_NO2 = :sta_no2
+  {{#sta_no3}}AND STA_NO3 = :sta_no3{{/sta_no3}}
+  {{#model_no}}AND MODEL_NO LIKE '%' || :model_no || '%'{{/model_no}}
+GROUP BY MK_DATE, MODEL_NO
+ORDER BY MK_DATE`,
     availableColumns: [
       { key: 'total_count', displayName: '生産数', type: 'number', unit: '個' },
       { key: 'total_good', displayName: '良品数', type: 'number', unit: '個' },
@@ -88,11 +102,33 @@ export const mockTemplates: MockTemplate[] = [
       { key: 'total_defect_max', title: '最大不良数/日', metric: 'max', targetColumn: 'total_defect', unit: '個', description: '1日あたりの最大不良数' },
     ],
     parameterSchema: [
-      { name: 'start_date', displayName: '開始日', type: 'date', uiType: 'calendar', required: true },
-      { name: 'end_date', displayName: '終了日', type: 'date', uiType: 'calendar', required: true },
-      { name: 'sta_no1', displayName: '工場', type: 'master_ref', uiType: 'dropdown', required: true },
-      { name: 'sta_no2', displayName: 'ライン', type: 'master_ref', uiType: 'dropdown', required: true },
-      { name: 'sta_no3', displayName: '工程', type: 'master_ref', uiType: 'dropdown', required: false },
+      {
+        name: 'start_date', displayName: '開始日', type: 'date', uiType: 'calendar', required: true,
+        description: '集計したい期間の開始日を選んでください。',
+      },
+      {
+        name: 'end_date', displayName: '終了日', type: 'date', uiType: 'calendar', required: true,
+        description: '集計したい期間の終了日を選んでください（開始日以降の日付を指定してください）。',
+      },
+      {
+        name: 'sta_no1', displayName: '工場', type: 'master_ref', uiType: 'dropdown', required: true,
+        masterTable: 'MST_STA1',
+        description: '集計対象の工場を選択してください。',
+      },
+      {
+        name: 'sta_no2', displayName: 'ライン', type: 'master_ref', uiType: 'dropdown', required: true,
+        masterTable: 'MST_STA2', dependsOn: 'sta_no1',
+        description: '集計対象のラインを選択してください（工場を先に選ぶと絞り込まれます）。',
+      },
+      {
+        name: 'sta_no3', displayName: '工程', type: 'master_ref', uiType: 'dropdown', required: false,
+        masterTable: 'MST_STA3',
+        description: '特定の工程に絞り込む場合は選択してください。未選択の場合は全工程を集計します。',
+      },
+      {
+        name: 'model_no', displayName: '機種', type: 'search_ref', uiType: 'search_select', required: false,
+        description: '機種名の一部を入力して絞り込めます。未入力の場合は全機種が対象です。',
+      },
     ],
   },
   // ─── 2. 工程別不良率 ───
@@ -100,8 +136,22 @@ export const mockTemplates: MockTemplate[] = [
     templateId: 't_defect_rate',
     templateName: '工程別不良率',
     businessCategory: '品質',
-    description: '工程ごとの不良率・不良数・総数を集計',
+    description: '工程ごとの不良率・不良数・総数を集計します。勤務帯別の比較も可能です。',
     keywords: ['不良', '不良率', '品質', '良否', 'NG', '歩留まり'],
+    sqlTemplate: `SELECT
+  STA_NO3,
+  SHIFT,
+  AVG(DEFECT_RATE) AS defect_rate,
+  SUM(DEFECT_COUNT) AS defect_count,
+  SUM(TOTAL_COUNT)  AS total_count
+FROM QUALITY_SUMMARY
+WHERE MK_DATE BETWEEN :start_date AND :end_date
+  AND STA_NO1 = :sta_no1
+  AND STA_NO2 = :sta_no2
+  {{#sta_no3}}AND STA_NO3 = :sta_no3{{/sta_no3}}
+  {{#shift}}AND SHIFT = :shift{{/shift}}
+GROUP BY STA_NO3, SHIFT
+ORDER BY STA_NO3`,
     availableColumns: [
       { key: 'defect_rate', displayName: '不良率', type: 'number', unit: '%' },
       { key: 'defect_count', displayName: '不良数', type: 'number', unit: '個' },
@@ -113,11 +163,39 @@ export const mockTemplates: MockTemplate[] = [
       { key: 'defect_count_sum', title: '合計不良数', metric: 'sum', targetColumn: 'defect_count', unit: '個', description: '期間内の総不良数' },
     ],
     parameterSchema: [
-      { name: 'start_date', displayName: '開始日', type: 'date', uiType: 'calendar', required: true },
-      { name: 'end_date', displayName: '終了日', type: 'date', uiType: 'calendar', required: true },
-      { name: 'sta_no1', displayName: '工場', type: 'master_ref', uiType: 'dropdown', required: true },
-      { name: 'sta_no2', displayName: 'ライン', type: 'master_ref', uiType: 'dropdown', required: true },
-      { name: 'sta_no3', displayName: '工程', type: 'master_ref', uiType: 'dropdown', required: false },
+      {
+        name: 'start_date', displayName: '開始日', type: 'date', uiType: 'calendar', required: true,
+        description: '集計期間の開始日を選択してください。',
+      },
+      {
+        name: 'end_date', displayName: '終了日', type: 'date', uiType: 'calendar', required: true,
+        description: '集計期間の終了日を選択してください。',
+      },
+      {
+        name: 'sta_no1', displayName: '工場', type: 'master_ref', uiType: 'dropdown', required: true,
+        masterTable: 'MST_STA1',
+        description: '集計対象の工場を選択してください。',
+      },
+      {
+        name: 'sta_no2', displayName: 'ライン', type: 'master_ref', uiType: 'dropdown', required: true,
+        masterTable: 'MST_STA2', dependsOn: 'sta_no1',
+        description: '集計対象のラインを選択してください。',
+      },
+      {
+        name: 'sta_no3', displayName: '工程', type: 'master_ref', uiType: 'dropdown', required: false,
+        masterTable: 'MST_STA3',
+        description: '特定の工程に絞り込む場合に選択してください。未選択の場合は全工程を表示します。',
+      },
+      {
+        name: 'shift', displayName: '勤務帯', type: 'enum', uiType: 'dropdown', required: false,
+        options: [
+          { value: 'D', label: '昼勤' },
+          { value: 'N', label: '夜勤' },
+          { value: 'ALL', label: '全日' },
+        ],
+        defaultValue: 'ALL',
+        description: '勤務帯を選択してください。「全日」を選ぶと昼夜合算で集計します。',
+      },
     ],
   },
   // ─── 3. トラブル件数 ───
@@ -125,8 +203,22 @@ export const mockTemplates: MockTemplate[] = [
     templateId: 't_trouble_count',
     templateName: 'トラブル件数',
     businessCategory: '設備',
-    description: '設備トラブル発生件数をコード別・日別に集計',
+    description: '設備トラブル発生件数をコード別・日別に集計します。勤務帯の切り替わり時刻を設定することで夜勤またぎのデータを正しく集計できます。',
     keywords: ['トラブル', '設備', '停止', '故障', 'アラーム', '異常'],
+    sqlTemplate: `SELECT
+  MK_DATE,
+  SHIFT,
+  TROUBLE_CODE,
+  COUNT(*) AS trouble_count
+FROM TROUBLE_LOG
+WHERE OCC_DATETIME >= TO_DATE(:start_date || ' ' || :shift_start_time, 'YYYY-MM-DD HH24MI')
+  AND OCC_DATETIME <  TO_DATE(:end_date,   'YYYY-MM-DD') + 1
+  AND STA_NO1 = :sta_no1
+  AND STA_NO2 = :sta_no2
+  {{#sta_no3}}AND STA_NO3 = :sta_no3{{/sta_no3}}
+  {{#shift}}AND SHIFT = :shift{{/shift}}
+GROUP BY MK_DATE, SHIFT, TROUBLE_CODE
+ORDER BY MK_DATE, TROUBLE_CODE`,
     availableColumns: [
       { key: 'trouble_count', displayName: 'トラブル件数', type: 'number', unit: '件' },
     ],
@@ -136,11 +228,45 @@ export const mockTemplates: MockTemplate[] = [
       { key: 'trouble_count_avg', title: '平均件数/日', metric: 'avg', targetColumn: 'trouble_count', unit: '件', description: '1日あたりの平均トラブル件数' },
     ],
     parameterSchema: [
-      { name: 'start_date', displayName: '開始日', type: 'date', uiType: 'calendar', required: true },
-      { name: 'end_date', displayName: '終了日', type: 'date', uiType: 'calendar', required: true },
-      { name: 'sta_no1', displayName: '工場', type: 'master_ref', uiType: 'dropdown', required: true },
-      { name: 'sta_no2', displayName: 'ライン', type: 'master_ref', uiType: 'dropdown', required: true },
-      { name: 'sta_no3', displayName: '工程', type: 'master_ref', uiType: 'dropdown', required: false },
+      {
+        name: 'start_date', displayName: '開始日', type: 'date', uiType: 'calendar', required: true,
+        description: '集計期間の開始日を選択してください。',
+      },
+      {
+        name: 'end_date', displayName: '終了日', type: 'date', uiType: 'calendar', required: true,
+        description: '集計期間の終了日を選択してください。',
+      },
+      {
+        name: 'sta_no1', displayName: '工場', type: 'master_ref', uiType: 'dropdown', required: true,
+        masterTable: 'MST_STA1',
+        description: '集計対象の工場を選択してください。',
+      },
+      {
+        name: 'sta_no2', displayName: 'ライン', type: 'master_ref', uiType: 'dropdown', required: true,
+        masterTable: 'MST_STA2', dependsOn: 'sta_no1',
+        description: '集計対象のラインを選択してください。',
+      },
+      {
+        name: 'sta_no3', displayName: '工程', type: 'master_ref', uiType: 'dropdown', required: false,
+        masterTable: 'MST_STA3',
+        description: '工程を絞り込む場合に選択してください。',
+      },
+      {
+        name: 'shift', displayName: '勤務帯', type: 'enum', uiType: 'dropdown', required: false,
+        options: [
+          { value: 'D', label: '昼勤' },
+          { value: 'N', label: '夜勤' },
+          { value: 'ALL', label: '全日' },
+        ],
+        defaultValue: 'ALL',
+        description: '勤務帯を選択してください。「全日」の場合は昼夜合算で集計します。',
+      },
+      {
+        name: 'shift_start_time', displayName: '昼勤開始時刻', type: 'time', uiType: 'time_input', required: false,
+        defaultValue: '0830',
+        timeFormat: 'HHmm',
+        description: '昼勤の開始時刻を「HHmm」形式で入力してください（例: 0830）。夜勤はこの時刻以前として扱います。',
+      },
     ],
   },
   // ─── 4. 工程別測定データ ───
@@ -148,26 +274,63 @@ export const mockTemplates: MockTemplate[] = [
     templateId: 't_quality_measurement',
     templateName: '工程別測定データ',
     businessCategory: '品質',
-    description: '工程ごとの設定値と測定値を比較・可視化',
+    description: '工程ごとの設定値と測定値を比較・可視化します。工程を選択すると、その工程で使われる測定項目が動的に取得されます。',
     keywords: ['測定', '計測', '寸法', '設定値', '実測', 'データ', '工程測定'],
+    sqlTemplate: `SELECT
+  MK_DATE,
+  ITEM_CODE,
+  ITEM_NAME,
+  AVG(MEAS_VALUE) AS avg_m1,
+  AVG(SET_VALUE)  AS avg_s1,
+  MAX(MEAS_VALUE) AS max_m1,
+  MIN(MEAS_VALUE) AS min_m1
+FROM QUALITY_MEAS
+WHERE MK_DATE BETWEEN :start_date AND :end_date
+  AND STA_NO1 = :sta_no1
+  AND STA_NO2 = :sta_no2
+  AND STA_NO3 = :sta_no3
+  {{#item_codes}}AND ITEM_CODE IN (:item_codes){{/item_codes}}
+GROUP BY MK_DATE, ITEM_CODE, ITEM_NAME
+ORDER BY MK_DATE, ITEM_CODE`,
     availableColumns: [
-      { key: 'avg_m1', displayName: '測定値01(平均)', type: 'number' },
-      { key: 'avg_m2', displayName: '測定値02(平均)', type: 'number' },
-      { key: 'avg_s1', displayName: '設定値01(平均)', type: 'number' },
-      { key: 'avg_s2', displayName: '設定値02(平均)', type: 'number' },
+      { key: 'avg_m1', displayName: '測定値(平均)', type: 'number' },
+      { key: 'avg_s1', displayName: '設定値(平均)', type: 'number' },
+      { key: 'max_m1', displayName: '測定値(最大)', type: 'number' },
+      { key: 'min_m1', displayName: '測定値(最小)', type: 'number' },
     ],
     availableCards: [
-      { key: 'avg_m1_avg', title: '測定値01 平均', metric: 'avg', targetColumn: 'avg_m1', description: '測定値01の期間平均' },
-      { key: 'avg_m2_avg', title: '測定値02 平均', metric: 'avg', targetColumn: 'avg_m2', description: '測定値02の期間平均' },
-      { key: 'avg_m1_max', title: '測定値01 最大', metric: 'max', targetColumn: 'avg_m1', description: '測定値01の最大値' },
+      { key: 'avg_m1_avg', title: '測定値 平均', metric: 'avg', targetColumn: 'avg_m1', description: '測定値の期間平均' },
+      { key: 'max_m1_max', title: '測定値 最大', metric: 'max', targetColumn: 'max_m1', description: '測定値の最大値' },
     ],
     parameterSchema: [
-      { name: 'start_date', displayName: '開始日', type: 'date', uiType: 'calendar', required: true },
-      { name: 'end_date', displayName: '終了日', type: 'date', uiType: 'calendar', required: true },
-      { name: 'sta_no1', displayName: '工場', type: 'master_ref', uiType: 'dropdown', required: true },
-      { name: 'sta_no2', displayName: 'ライン', type: 'master_ref', uiType: 'dropdown', required: true },
-      { name: 'sta_no3', displayName: '工程', type: 'master_ref', uiType: 'dropdown', required: true },
-      { name: 'measurement_items', displayName: '測定項目', type: 'dependent_ref', uiType: 'dynamic_checkbox', required: false, dependsOn: 'sta_no3' },
+      {
+        name: 'start_date', displayName: '開始日', type: 'date', uiType: 'calendar', required: true,
+        description: '集計期間の開始日を選択してください。',
+      },
+      {
+        name: 'end_date', displayName: '終了日', type: 'date', uiType: 'calendar', required: true,
+        description: '集計期間の終了日を選択してください。',
+      },
+      {
+        name: 'sta_no1', displayName: '工場', type: 'master_ref', uiType: 'dropdown', required: true,
+        masterTable: 'MST_STA1',
+        description: '集計対象の工場を選択してください。',
+      },
+      {
+        name: 'sta_no2', displayName: 'ライン', type: 'master_ref', uiType: 'dropdown', required: true,
+        masterTable: 'MST_STA2', dependsOn: 'sta_no1',
+        description: '集計対象のラインを選択してください。',
+      },
+      {
+        name: 'sta_no3', displayName: '工程', type: 'master_ref', uiType: 'dropdown', required: true,
+        masterTable: 'MST_STA3',
+        description: '測定項目を取得するために工程の選択が必須です。',
+      },
+      {
+        name: 'item_codes', displayName: '測定項目', type: 'dependent_ref', uiType: 'dynamic_checkbox', required: false,
+        dependsOn: 'sta_no3',
+        description: '表示したい測定項目にチェックを入れてください。工程を選択すると選択肢が自動で絞り込まれます（DBから動的取得）。',
+      },
     ],
   },
   // ─── 5. 良品/不良品 比率 ───
@@ -175,8 +338,19 @@ export const mockTemplates: MockTemplate[] = [
     templateId: 't_quality_ratio',
     templateName: '良品/不良品 比率',
     businessCategory: '品質',
-    description: '良品と不良品の個数比率を円グラフ・棒グラフで可視化',
+    description: '良品と不良品の個数比率を円グラフ・棒グラフで可視化します。勤務帯別に集計することも可能です。',
     keywords: ['比率', '割合', '良品', '不良品', '円グラフ', 'パイ', '品質判定'],
+    sqlTemplate: `SELECT
+  SHIFT,
+  SUM(GOOD_COUNT)   AS good_count,
+  SUM(DEFECT_COUNT) AS defect_count
+FROM QUALITY_RATIO
+WHERE MK_DATE BETWEEN :start_date AND :end_date
+  AND STA_NO1 = :sta_no1
+  AND STA_NO2 = :sta_no2
+  {{#sta_no3}}AND STA_NO3 = :sta_no3{{/sta_no3}}
+  {{#shift}}AND SHIFT = :shift{{/shift}}
+GROUP BY SHIFT`,
     availableColumns: [
       { key: 'good_count', displayName: '良品数', type: 'number', unit: '個' },
       { key: 'defect_count', displayName: '不良品数', type: 'number', unit: '個' },
@@ -186,11 +360,39 @@ export const mockTemplates: MockTemplate[] = [
       { key: 'defect_count_sum', title: '合計不良品数', metric: 'sum', targetColumn: 'defect_count', unit: '個', description: '期間内の総不良品数' },
     ],
     parameterSchema: [
-      { name: 'start_date', displayName: '開始日', type: 'date', uiType: 'calendar', required: true },
-      { name: 'end_date', displayName: '終了日', type: 'date', uiType: 'calendar', required: true },
-      { name: 'sta_no1', displayName: '工場', type: 'master_ref', uiType: 'dropdown', required: true },
-      { name: 'sta_no2', displayName: 'ライン', type: 'master_ref', uiType: 'dropdown', required: true },
-      { name: 'sta_no3', displayName: '工程', type: 'master_ref', uiType: 'dropdown', required: false },
+      {
+        name: 'start_date', displayName: '開始日', type: 'date', uiType: 'calendar', required: true,
+        description: '集計期間の開始日を選択してください。',
+      },
+      {
+        name: 'end_date', displayName: '終了日', type: 'date', uiType: 'calendar', required: true,
+        description: '集計期間の終了日を選択してください。',
+      },
+      {
+        name: 'sta_no1', displayName: '工場', type: 'master_ref', uiType: 'dropdown', required: true,
+        masterTable: 'MST_STA1',
+        description: '集計対象の工場を選択してください。',
+      },
+      {
+        name: 'sta_no2', displayName: 'ライン', type: 'master_ref', uiType: 'dropdown', required: true,
+        masterTable: 'MST_STA2', dependsOn: 'sta_no1',
+        description: '集計対象のラインを選択してください。',
+      },
+      {
+        name: 'sta_no3', displayName: '工程', type: 'master_ref', uiType: 'dropdown', required: false,
+        masterTable: 'MST_STA3',
+        description: '特定の工程に絞り込む場合に選択してください。',
+      },
+      {
+        name: 'shift', displayName: '勤務帯', type: 'enum', uiType: 'dropdown', required: false,
+        options: [
+          { value: 'D', label: '昼勤' },
+          { value: 'N', label: '夜勤' },
+          { value: 'ALL', label: '全日' },
+        ],
+        defaultValue: 'ALL',
+        description: '勤務帯を選択してください。「全日」の場合は昼夜合算で集計します。',
+      },
     ],
   },
 ];
