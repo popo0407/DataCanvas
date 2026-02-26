@@ -92,7 +92,6 @@ input, select, textarea {
 
 /* メインコンテンツ */
 .main {
-  margin-top: var(--header-h);
   padding: 24px;
   min-height: calc(100vh - var(--header-h));
 }
@@ -153,6 +152,13 @@ input, select, textarea {
   padding: 14px 32px;
   font-size: 16px;
   border-radius: 12px;
+}
+
+.btn--sm {
+  padding: 6px 14px;
+  font-size: 12px;
+  border-radius: 4px;
+  gap: 4px;
 }
 
 /* フォーム */

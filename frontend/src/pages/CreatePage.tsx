@@ -2,17 +2,18 @@
 // CreatePage.tsx - ダッシュボード作成 & 会話型フロー構築
 // ============================================================
 import { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
   BarChart, Bar, LineChart, Line, PieChart, Pie, Cell,
   XAxis, YAxis, Tooltip, Legend, ResponsiveContainer,
 } from 'recharts';
 import type { GraphPanel } from '../types';
 import type { DashboardPageData, CanvasPanel } from '../types';
+import { GRID_COLS } from '../types';
 import { DashboardCanvas } from '../components/DashboardCanvas';
 import {
   mockTemplates, masterSta1, masterSta2, masterSta3,
-  genTemplateData, getDefaultGraphType,
+  genTemplateData, getDefaultGraphType, mockDashboards,
 } from '../data/mockData';
 import type { MockTemplate } from '../data/mockData';
 
@@ -62,7 +63,7 @@ interface GraphEntry {
 }
 
 /** 設定モーダルのタブ */
-type SettingsTab = 'params' | 'alert' | 'numbers' | 'copy' | 'chat' | 'json';
+type SettingsTab = 'params' | 'alert' | 'numbers' | 'copy' | 'json';
 
 /** 設定モーダルの状態 */
 interface SettingsModalState {
@@ -84,7 +85,7 @@ interface ChatBubble {
   text: string;
 }
 
-type FlowStep = 'want' | 'period' | 'sta1' | 'sta2' | 'sta3' | 'templates' | 'graph_title' | 'graph_added' | 'continuation';
+type FlowStep = 'want' | 'period' | 'sta1' | 'sta2' | 'sta3' | 'templates' | 'graph_title' | 'graph_added' | 'continuation' | 'post_graph_prompt';
 type PeriodMode = 'relative' | 'custom' | 'shift';
 
 const RELATIVE_OPTIONS = [
@@ -213,8 +214,8 @@ function MiniGraph({ templateId }: { templateId: string }) {
     return (
       <ResponsiveContainer width="100%" height={120}>
         <LineChart data={data as Record<string, unknown>[]}>
-          <XAxis dataKey={xKey} tick={{ fontSize: 9 }} label={{ value: xAxisLabel, position: 'insideBottomRight', offset: -5, fontSize: 9 }} />
-          <YAxis tick={{ fontSize: 9 }} />
+          <XAxis dataKey={xKey} tick={{ fontSize: 18 }} label={{ value: xAxisLabel, position: 'insideBottomRight', offset: -5, fontSize: 18 }} />
+          <YAxis tick={{ fontSize: 18 }} />
           <Tooltip />
           {keys.map((k, i) => (
             <Line key={k} dataKey={k} stroke={['#3b82f6', '#22c55e', '#f59e0b'][i % 3]} dot={false} strokeWidth={2} />
@@ -226,8 +227,8 @@ function MiniGraph({ templateId }: { templateId: string }) {
   return (
     <ResponsiveContainer width="100%" height={120}>
       <BarChart data={data as Record<string, unknown>[]}>
-        <XAxis dataKey={xKey} tick={{ fontSize: 9 }} label={{ value: xAxisLabel, position: 'insideBottomRight', offset: -5, fontSize: 9 }} />
-        <YAxis tick={{ fontSize: 9 }} />
+        <XAxis dataKey={xKey} tick={{ fontSize: 18 }} label={{ value: xAxisLabel, position: 'insideBottomRight', offset: -5, fontSize: 18 }} />
+        <YAxis tick={{ fontSize: 18 }} />
         <Tooltip />
         {keys.map((k, i) => (
           <Bar key={k} dataKey={k} fill={['#3b82f6', '#22c55e', '#f59e0b', '#ef4444'][i % 4]} />
@@ -267,12 +268,12 @@ function AddedGraph({ graph }: { graph: GraphPanel }) {
         <LineChart data={data}>
           <XAxis 
             dataKey={xKey} 
-            tick={{ fontSize: 11 }} 
-            label={{ value: xAxisLabel, position: 'insideBottomRight', offset: -5, fontSize: 10 }}
+            tick={{ fontSize: 22 }} 
+            label={{ value: xAxisLabel, position: 'insideBottomRight', offset: -5, fontSize: 20 }}
           />
           <YAxis 
-            tick={{ fontSize: 11 }}
-            label={{ value: yAxisLabel, angle: -90, position: 'insideLeft', fontSize: 10 }}
+            tick={{ fontSize: 22 }}
+            label={{ value: yAxisLabel, angle: -90, position: 'insideLeft', fontSize: 20 }}
           />
           <Tooltip />
           <Legend />
@@ -288,12 +289,12 @@ function AddedGraph({ graph }: { graph: GraphPanel }) {
       <BarChart data={data}>
         <XAxis 
           dataKey={xKey} 
-          tick={{ fontSize: 11 }}
-          label={{ value: xAxisLabel, position: 'insideBottomRight', offset: -5, fontSize: 10 }}
+          tick={{ fontSize: 22 }}
+          label={{ value: xAxisLabel, position: 'insideBottomRight', offset: -5, fontSize: 20 }}
         />
         <YAxis 
-          tick={{ fontSize: 11 }}
-          label={{ value: yAxisLabel, angle: -90, position: 'insideLeft', fontSize: 10 }}
+          tick={{ fontSize: 22 }}
+          label={{ value: yAxisLabel, angle: -90, position: 'insideLeft', fontSize: 20 }}
         />
         <Tooltip />
         <Legend />
@@ -317,7 +318,6 @@ function SettingsModal({
   onAddPanel,
   onDeletePanel,
   onCopy,
-  onContinueChat,
 }: {
   modal: SettingsModalState;
   entries: GraphEntry[];
@@ -327,7 +327,6 @@ function SettingsModal({
   onAddPanel: (panel: Omit<NumberPanelEntry, 'id' | 'value'>) => void;
   onDeletePanel: (panelId: string) => void;
   onCopy: (params: GraphParams, title: string) => void;
-  onContinueChat: () => void;
 }) {
   const entry = entries[modal.graphIdx];
   if (!entry) return null;
@@ -360,7 +359,6 @@ function SettingsModal({
     { key: 'alert',   label: 'アラート設定',   icon: '⚠️' },
     { key: 'numbers', label: '数値パネル追加',  icon: '🔢' },
     { key: 'copy',    label: 'グラフコピー',    icon: '📋' },
-    { key: 'chat',    label: 'AI会話を確認',    icon: '💬' },
     { key: 'json',    label: 'JSON表示',        icon: '{}' },
   ];
 
@@ -493,6 +491,69 @@ function SettingsModal({
             </button>
           ))}
         </div>
+      );
+    }
+    // enum: options 付き dropdown
+    if (param.uiType === 'dropdown' && param.options && param.options.length > 0) {
+      return (
+        <select
+          style={inputStyle}
+          value={(val as string) ?? (param.defaultValue ?? '')}
+          onChange={e => changeFn(param.name, e.target.value)}
+        >
+          {!param.required && <option value="">-- 選択してください --</option>}
+          {param.options.map(o => (
+            <option key={o.value} value={o.value}>{o.label}</option>
+          ))}
+        </select>
+      );
+    }
+    // time_input
+    if (param.uiType === 'time_input') {
+      const fmt = (param as unknown as { timeFormat?: string }).timeFormat ?? 'HH:mm';
+      return fmt === 'HHmm' ? (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <input
+            type="text"
+            maxLength={4}
+            style={{ ...inputStyle, width: 80 }}
+            placeholder="例: 0830"
+            value={(val as string) ?? (param.defaultValue ?? '')}
+            onChange={e => changeFn(param.name, e.target.value)}
+          />
+          <span style={{ fontSize: 11, color: '#94a3b8' }}>HHmm 形式</span>
+        </div>
+      ) : (
+        <input
+          type="time"
+          style={inputStyle}
+          value={(val as string) ?? (param.defaultValue ?? '')}
+          onChange={e => changeFn(param.name, e.target.value)}
+        />
+      );
+    }
+    // search_select（自由入力で候補絞り込み）
+    if (param.uiType === 'search_select') {
+      return (
+        <input
+          type="text"
+          style={inputStyle}
+          placeholder={`${param.displayName}を入力（部分一致で検索）`}
+          value={(val as string) ?? ''}
+          onChange={e => changeFn(param.name, e.target.value)}
+        />
+      );
+    }
+    // 汎用 dropdown（options なし・master_ref など）
+    if (param.uiType === 'dropdown') {
+      return (
+        <input
+          type="text"
+          style={inputStyle}
+          placeholder={`${param.displayName}を入力`}
+          value={(val as string) ?? ''}
+          onChange={e => changeFn(param.name, e.target.value)}
+        />
       );
     }
     return (
@@ -1010,50 +1071,6 @@ function SettingsModal({
             </div>
           )}
 
-          {/* AI会話を確認 */}
-          {tab === 'chat' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <p style={{ fontSize: 12, color: '#64748b', margin: 0 }}>
-                このグラフを追加したときの会話履歴です。
-                <br />「続けて相談」を押すと左のチャットに履歴が復元され、アラート設定やパラメータ変更などをガイド付きで続けられます。
-                <br /><span style={{ color: '#94a3b8' }}>(現在はスクリプトガイド。バックエンドLLM接続後にフリーなAI会話に置き換え可能)</span>
-              </p>
-              <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 14, background: '#f8fafc', maxHeight: 260, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {entry.chatLog.length === 0 ? (
-                  <div style={{ color: '#94a3b8', fontSize: 13, textAlign: 'center' }}>会話履歴がありません</div>
-                ) : (
-                  entry.chatLog.map(b => (
-                    <div key={b.id} style={{ display: 'flex', justifyContent: b.role === 'user' ? 'flex-end' : 'flex-start' }}>
-                      <div style={{
-                        maxWidth: '85%',
-                        padding: '8px 12px',
-                        borderRadius: b.role === 'user' ? '14px 14px 4px 14px' : '14px 14px 14px 4px',
-                        background: b.role === 'user' ? '#3b82f6' : '#fff',
-                        color: b.role === 'user' ? '#fff' : '#1e293b',
-                        border: b.role === 'user' ? 'none' : '1px solid #e2e8f0',
-                        fontSize: 12,
-                        lineHeight: 1.6,
-                        whiteSpace: 'pre-wrap',
-                      }}>
-                        {b.text}
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-              <button
-                type="button"
-                style={{ ...btnPrimary, width: '100%' }}
-                onClick={() => {
-                  onContinueChat();
-                  onClose();
-                }}
-              >
-                このグラフについて続けて相談を申します
-              </button>
-            </div>
-          )}
-
           {/* JSON表示 */}
           {tab === 'json' && (
             <div>
@@ -1106,13 +1123,49 @@ function SettingsModal({
 }
 
 // ─────────────────────────────────────────────
+// 既存ダッシュボード → CanvasPages 変換（EditモードのPreload用）
+function buildCanvasPagesFromDb(db: typeof mockDashboards[number]): DashboardPageData[] {
+  const SCALE = GRID_COLS / 12; // 旧12列 → 64列
+  const GRAPH_H = 15;
+  const NUMBER_H = 6;
+  const allOld = [
+    ...db.graphs.map(g => ({ kind: 'graph' as const, oldY: g.layout.y })),
+    ...db.numbers.map(n => ({ kind: 'number' as const, oldY: n.layout.y })),
+  ];
+  const uniqueYs = [...new Set(allOld.map(i => i.oldY))].sort((a, b) => a - b);
+  const yMap = new Map<number, number>();
+  let newY = 0;
+  for (const oy of uniqueYs) {
+    yMap.set(oy, newY);
+    const hasGraph = allOld.some(i => i.oldY === oy && i.kind === 'graph');
+    newY += hasGraph ? GRAPH_H : NUMBER_H;
+  }
+  const panels: CanvasPanel[] = [
+    ...db.graphs.map(g => ({
+      id: `g-${g.graphId}`, type: 'graph' as const,
+      x: Math.round(g.layout.x * SCALE), y: yMap.get(g.layout.y) ?? 0,
+      w: Math.round(g.layout.w * SCALE), h: GRAPH_H,
+      graphConfig: { graphPanel: g, params: db.parameters as GraphParams, alertConditions: [] },
+    })),
+    ...db.numbers.map(n => ({
+      id: `n-${n.id}`, type: 'number' as const,
+      x: Math.round(n.layout.x * SCALE), y: yMap.get(n.layout.y) ?? 0,
+      w: Math.round(n.layout.w * SCALE), h: NUMBER_H,
+      numberConfig: { title: n.title, columnKey: n.targetColumn, columnLabel: n.title, metric: n.metric as AlertMetric, value: n.value, unit: n.unit ?? '' },
+    })),
+  ];
+  return [{ pageId: 'page-1', title: 'ページ 1', panels }];
+}
+
 // メインコンポーネント
 // ─────────────────────────────────────────────
 export default function CreatePage() {
   const navigate = useNavigate();
+  const { id: editId } = useParams<{ id: string }>();
+  const existingDb = editId ? mockDashboards.find(d => d.dashboardId === editId) ?? null : null;
 
   // フロー制御
-  const [step, setStep] = useState<FlowStep>('want');
+  const [step, setStep] = useState<FlowStep>(() => existingDb ? 'graph_added' : 'want');
   const [chatLog, setChatLog] = useState<ChatBubble[]>([]);
   const chatIdRef = useRef(0);
 
@@ -1134,20 +1187,65 @@ export default function CreatePage() {
   const [graphTitle, setGraphTitle] = useState('');
 
   // 確定済みグラフ一覧
-  const [addedGraphs, setAddedGraphs] = useState<GraphEntry[]>([]);
+  const [addedGraphs, setAddedGraphs] = useState<GraphEntry[]>(() => {
+    if (!existingDb) return [];
+    return existingDb.graphs.map(g => ({
+      graph: g,
+      chatLog: [],
+      params: existingDb.parameters as GraphParams,
+      alertConditions: (existingDb.alertSettings ?? []).map(s => ({
+        columnKey: s.target,
+        columnLabel: s.target,
+        unit: '',
+        metric: 'avg' as AlertMetric,
+        sortByColumn: '',
+        upperLimit: s.upperLimit?.toString() ?? '',
+        lowerLimit: s.lowerLimit?.toString() ?? '',
+      })),
+      numberPanels: existingDb.numbers
+        .filter(n => n.targetColumn === g.columnSelection)
+        .map(n => ({
+          id: n.id,
+          title: n.title,
+          columnKey: n.targetColumn,
+          columnLabel: n.title,
+          metric: n.metric as AlertMetric,
+          sortByColumn: '',
+          value: n.value,
+          unit: n.unit ?? '',
+        })),
+    }));
+  });
 
   // 保存状態
-  const [generatedTitle, setGeneratedTitle] = useState('');
-  const [isSaved, setIsSaved] = useState(false);
+  const [generatedTitle, setGeneratedTitle] = useState(() => existingDb?.title ?? '');
+  const [isSaved, setIsSaved] = useState(() => !!existingDb);
 
   // 設定モーダル
   const [settingsModal, setSettingsModal] = useState<SettingsModalState | null>(null);
   const [continuationGraphIdx, setContinuationGraphIdx] = useState<number | null>(null);
 
+  // post_graph_prompt サブステップ（チャットベース設定フロー）
+  const [postGraphSubStep, setPostGraphSubStep] = useState<
+    'alert_col' | 'alert_upper' | 'alert_lower' | 'alert_more' |
+    'number_col' | 'number_metric' | 'number_more'
+  >('alert_col');
+  const [alertChatCol, setAlertChatCol] = useState<{ key: string; displayName: string; unit?: string } | null>(null);
+  const [alertChatUpper, setAlertChatUpper] = useState('');
+  const [alertChatInput, setAlertChatInput] = useState('');
+  const [numberChatCol, setNumberChatCol] = useState<{ key: string; displayName: string; unit?: string } | null>(null);
+
+  // ヘッダーボタン用モーダル
+  const [showAutoRefreshModal, setShowAutoRefreshModal] = useState(false);
+  const [showAlertListModal, setShowAlertListModal] = useState(false);
+  const [showPreview, setShowPreview] = useState(false);
+  const [autoRefreshDays, setAutoRefreshDays] = useState<string[]>(['Mon', 'Tue', 'Wed', 'Thu', 'Fri']);
+  const [autoRefreshTimes, setAutoRefreshTimes] = useState<string[]>(['08:00']);
+
   // キャンバスページ履歴
-  const [canvasPages, setCanvasPages] = useState<DashboardPageData[]>([
-    { pageId: 'page-1', title: 'ページ 1', panels: [] },
-  ]);
+  const [canvasPages, setCanvasPages] = useState<DashboardPageData[]>(() =>
+    existingDb ? buildCanvasPagesFromDb(existingDb) : [{ pageId: 'page-1', title: 'ページ 1', panels: [] }]
+  );
   const [pendingPanel, setPendingPanel] = useState<Omit<CanvasPanel, 'id' | 'x' | 'y'> | null>(null);
 
   const chatBottomRef = useRef<HTMLDivElement>(null);
@@ -1170,9 +1268,26 @@ export default function CreatePage() {
 
   // 初回挨拶
   useEffect(() => {
-    botSay('ダッシュボードを作成します。どんなグラフを追加したいですか？\n例：「工場Aのライン別日別生産数が見たい」');
+    if (existingDb) {
+      botSay(`「${existingDb.title}」を編集中です。\nヘッダーのボタンからグラフ追加・保存・アラート設定ができます。\n各グラフパネルの「AIと対話」でチャット設定も可能です。`);
+    } else {
+      botSay('ダッシュボードを作成します。どんなグラフを追加したいですか？\n例：「工場Aのライン別日別生産数が見たい」');
+    }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Esc でプレビューを閉じる
+  useEffect(() => {
+    if (!showPreview) return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowPreview(false);
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [showPreview]);
 
   // フロー
   const handleWantSubmit = () => {
@@ -1304,11 +1419,12 @@ export default function CreatePage() {
     });
 
     botSay(
-      `グラフ「${title}」を追加しました。\n\n` +
-      `右パネルの設定ボタンからパラメータ変更・アラート設定・数値パネル追加ができます。\n` +
-      `別のグラフを追加する場合は下のボタンを押してください。`
+      `グラフ「${title}」を追加しました！🎉\n\n` +
+      `⚠️ アラートを設定しますか？\n対象カラムを選んでください。`
     );
-    setStep('graph_added');
+    setContinuationGraphIdx(addedGraphs.length);
+    setPostGraphSubStep('alert_col');
+    setStep('post_graph_prompt');
   };
 
   const handleAddAnotherGraph = () => {
@@ -1333,18 +1449,57 @@ export default function CreatePage() {
   const handleSaveDashboard = () => {
     const title = generateDashboardTitle(addedGraphs);
     setGeneratedTitle(title);
-    userSay('ダッシュボードを保存します');
-    const numPanelCount = addedGraphs.reduce((sum, e) => sum + e.numberPanels.length, 0);
-    const alertCount = addedGraphs.reduce(
-      (sum, e) => sum + e.alertConditions.filter(a => a.upperLimit || a.lowerLimit).length,
-      0
-    );
-    botSay(
-      `ダッシュボード「${title}」を保存しました。\n` +
-      `グラフ ${addedGraphs.length} 件  数値パネル: ${numPanelCount} 件  アラート設定 ${alertCount} 件\n\n` +
-      `タイトルはグラフと業務カテゴリを基にAIが自動生成しました。`
-    );
     setIsSaved(true);
+  };
+
+  // ---- チャットベースのアラート設定ハンドラ ----
+  const handleAlertUpperSubmit = () => {
+    const val = alertChatInput.trim();
+    if (!val) return;
+    userSay(`上限: ${val}${alertChatCol?.unit ? ` ${alertChatCol.unit}` : ''}`);
+    setAlertChatUpper(val);
+    setAlertChatInput('');
+    botSay(`「${alertChatCol?.displayName}」の下限値を入力してください。\n不要なら「なし」を押してください。`);
+    setPostGraphSubStep('alert_lower');
+  };
+
+  const applyAlertChat = (lowerVal: string) => {
+    if (!alertChatCol || continuationGraphIdx === null) return;
+    if (lowerVal) userSay(`下限: ${lowerVal}${alertChatCol.unit ? ` ${alertChatCol.unit}` : ''}`);
+    const newAlert: AlertCondition = {
+      columnKey: alertChatCol.key,
+      columnLabel: alertChatCol.displayName,
+      unit: alertChatCol.unit ?? '',
+      metric: 'sum',
+      sortByColumn: '',
+      upperLimit: alertChatUpper,
+      lowerLimit: lowerVal,
+    };
+    const graphId = addedGraphs[continuationGraphIdx]?.graph.graphId;
+    setAddedGraphs(prev =>
+      prev.map((entry, i) => {
+        if (i !== continuationGraphIdx) return entry;
+        const others = entry.alertConditions.filter(a => a.columnKey !== alertChatCol.key);
+        return { ...entry, alertConditions: [...others, newAlert] };
+      })
+    );
+    if (graphId) {
+      setCanvasPages(prev =>
+        prev.map(pg => ({
+          ...pg,
+          panels: pg.panels.map(p => {
+            if (p.type !== 'graph' || p.graphConfig?.graphPanel.graphId !== graphId) return p;
+            const others = (p.graphConfig.alertConditions ?? []).filter(a => a.columnKey !== alertChatCol.key);
+            return { ...p, graphConfig: { ...p.graphConfig, alertConditions: [...others, newAlert] } };
+          }),
+        }))
+      );
+    }
+    const summary = [alertChatUpper ? `上限 ${alertChatUpper}` : '', lowerVal ? `下限 ${lowerVal}` : ''].filter(Boolean).join(' / ');
+    botSay(`「${alertChatCol.displayName}」のアラートを設定しました！（${summary || '上限・下限なし'}）\n\n他のカラムにもアラートを設定しますか？`);
+    setAlertChatUpper('');
+    setAlertChatInput('');
+    setPostGraphSubStep('alert_more');
   };
 
   const openSettings = (idx: number, tab: SettingsTab = 'params') => {
@@ -1498,14 +1653,14 @@ export default function CreatePage() {
 
         <div style={{ padding: '12px 16px', borderBottom: '1px solid #f1f5f9', background: '#f8fafc', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div style={{ fontSize: 13, fontWeight: 600, color: '#1e293b' }}>
-            {isSaved
-              ? '保存完了'
-              : (step === 'graph_added' || step === 'continuation')
-              ? `グラフ${addedGraphs.length}枚追加済み`
+            {(step === 'graph_added' || step === 'continuation' || step === 'post_graph_prompt')
+              ? `グラフ${addedGraphs.length}枚目を設定中`
               : `グラフ${addedGraphs.length + 1}枚目を追加中`}
           </div>
-          {!isSaved && addedGraphs.length > 0 && (
-            <div style={{ fontSize: 11, color: '#94a3b8' }}>{addedGraphs.length}件追加済み</div>
+          {addedGraphs.length > 0 && (
+            <div style={{ fontSize: 11, color: isSaved ? '#16a34a' : '#94a3b8', fontWeight: isSaved ? 600 : 400 }}>
+              {isSaved ? '✓ 保存済み' : `${addedGraphs.length}件`}
+            </div>
           )}
         </div>
 
@@ -1731,7 +1886,7 @@ export default function CreatePage() {
             </div>
           )}
 
-          {step === 'continuation' && continuationGraphIdx !== null && !isSaved && (
+          {step === 'continuation' && continuationGraphIdx !== null && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               {(
                 [
@@ -1761,36 +1916,247 @@ export default function CreatePage() {
             </div>
           )}
 
-          {step === 'graph_added' && !isSaved && (
+          {step === 'post_graph_prompt' && continuationGraphIdx !== null && (() => {
+            const _entry = addedGraphs[continuationGraphIdx];
+            const _tpl = _entry ? mockTemplates.find(t => t.templateId === _entry.graph.templateId) : null;
+            const _cols = _tpl?.availableColumns ?? [];
+            const _usedKeys = _entry?.alertConditions.map(a => a.columnKey) ?? [];
+            const _remCols = _cols.filter(c => !_usedKeys.includes(c.key));
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+
+                {/* アラート: カラム選択 */}
+                {postGraphSubStep === 'alert_col' && (
+                  <>
+                    {_remCols.length === 0 ? (
+                      <p style={{ fontSize: 12, color: '#94a3b8', margin: 0 }}>設定可能なカラムがありません。</p>
+                    ) : (
+                      _remCols.map(col => (
+                        <button key={col.key} style={{ ...btnChip, textAlign: 'left' as const }}
+                          onClick={() => {
+                            setAlertChatCol(col);
+                            setAlertChatInput('');
+                            userSay(`${col.displayName} にアラートを設定`);
+                            botSay(`「${col.displayName}」の上限値を入力してください。\n不要なら「なし」を押してください。`);
+                            setPostGraphSubStep('alert_upper');
+                          }}>
+                          ⚠️ {col.displayName}{col.unit ? `（${col.unit}）` : ''}
+                        </button>
+                      ))
+                    )}
+                    <button style={{ ...btnSecondary, fontSize: '12px' }}
+                      onClick={() => {
+                        userSay('アラートはスキップ');
+                        botSay('🔢 数値パネルを追加しますか？\n表示したいカラムを選んでください。');
+                        setPostGraphSubStep('number_col');
+                      }}>
+                      スキップ → 数値パネルへ
+                    </button>
+                  </>
+                )}
+
+                {/* アラート: 上限値入力 */}
+                {postGraphSubStep === 'alert_upper' && (
+                  <>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <input type="number" style={{ ...inputStyle, flex: 1 }}
+                        placeholder={`上限値${alertChatCol?.unit ? ` (${alertChatCol.unit})` : ''}`}
+                        value={alertChatInput}
+                        onChange={e => setAlertChatInput(e.target.value)}
+                        onKeyDown={e => e.key === 'Enter' && handleAlertUpperSubmit()}
+                        autoFocus
+                      />
+                      <button style={btnPrimary} onClick={handleAlertUpperSubmit}>設定</button>
+                    </div>
+                    <button style={{ ...btnSecondary, fontSize: '12px' }}
+                      onClick={() => {
+                        setAlertChatUpper('');
+                        setAlertChatInput('');
+                        botSay(`「${alertChatCol?.displayName}」の下限値を入力してください。\n不要なら「なし」を押してください。`);
+                        setPostGraphSubStep('alert_lower');
+                      }}>
+                      なし（上限は設定しない）
+                    </button>
+                  </>
+                )}
+
+                {/* アラート: 下限値入力 */}
+                {postGraphSubStep === 'alert_lower' && (
+                  <>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <input type="number" style={{ ...inputStyle, flex: 1 }}
+                        placeholder={`下限値${alertChatCol?.unit ? ` (${alertChatCol.unit})` : ''}`}
+                        value={alertChatInput}
+                        onChange={e => setAlertChatInput(e.target.value)}
+                        onKeyDown={e => e.key === 'Enter' && applyAlertChat(alertChatInput.trim())}
+                        autoFocus
+                      />
+                      <button style={btnPrimary} onClick={() => applyAlertChat(alertChatInput.trim())}>設定</button>
+                    </div>
+                    <button style={{ ...btnSecondary, fontSize: '12px' }}
+                      onClick={() => applyAlertChat('')}>
+                      なし（下限は設定しない）
+                    </button>
+                  </>
+                )}
+
+                {/* アラート: 追加設定or完了 */}
+                {postGraphSubStep === 'alert_more' && (
+                  <>
+                    {_remCols.map(col => (
+                      <button key={col.key} style={{ ...btnChip, textAlign: 'left' as const }}
+                        onClick={() => {
+                          setAlertChatCol(col);
+                          setAlertChatInput('');
+                          userSay(`${col.displayName} にも設定`);
+                          botSay(`「${col.displayName}」の上限値を入力してください。`);
+                          setPostGraphSubStep('alert_upper');
+                        }}>
+                        ⚠️ {col.displayName}
+                      </button>
+                    ))}
+                    <button style={{ ...btnPrimary, width: '100%' }}
+                      onClick={() => {
+                        botSay('🔢 数値パネルを追加しますか？\n表示したいカラムを選んでください。');
+                        setPostGraphSubStep('number_col');
+                      }}>
+                      アラート完了 → 数値パネルへ
+                    </button>
+                  </>
+                )}
+
+                {/* 数値パネル: カラム選択 */}
+                {postGraphSubStep === 'number_col' && (
+                  <>
+                    {_cols.map(col => (
+                      <button key={col.key} style={{ ...btnChip, textAlign: 'left' as const }}
+                        onClick={() => {
+                          setNumberChatCol(col);
+                          userSay(`${col.displayName} を数値パネルに追加`);
+                          botSay(`「${col.displayName}」の集計方法を選んでください。`);
+                          setPostGraphSubStep('number_metric');
+                        }}>
+                        🔢 {col.displayName}{col.unit ? `（${col.unit}）` : ''}
+                      </button>
+                    ))}
+                    <button style={{ ...btnSecondary, fontSize: '12px' }}
+                      onClick={() => {
+                        userSay('数値パネルはスキップ');
+                        botSay('設定完了です！\nヘッダーの「グラフ追加」か「保存」ボタンを使ってください。');
+                        setStep('graph_added');
+                      }}>
+                      スキップ（設定完了）
+                    </button>
+                  </>
+                )}
+
+                {/* 数値パネル: 集計方法選択 */}
+                {postGraphSubStep === 'number_metric' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    {(['sum', 'avg', 'max', 'min', 'count'] as AlertMetric[]).map(m => {
+                      const label = { sum: '合計', avg: '平均', max: '最大値', min: '最小値', count: '件数', first_by: '', last_by: '' }[m];
+                      return (
+                        <button key={m} style={{ ...btnChip, textAlign: 'left' as const }}
+                          onClick={() => {
+                            if (!numberChatCol || continuationGraphIdx === null) return;
+                            userSay(`集計: ${label}`);
+                            handleAddPanel(continuationGraphIdx, {
+                              columnKey: numberChatCol.key,
+                              columnLabel: numberChatCol.displayName,
+                              metric: m,
+                              sortByColumn: '',
+                              title: `${numberChatCol.displayName}（${label}）`,
+                              unit: numberChatCol.unit ?? '',
+                            });
+                            botSay(`「${numberChatCol.displayName}（${label}）」パネルを追加しました！\nもう1つ追加しますか？`);
+                            setPostGraphSubStep('number_more');
+                          }}>
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* 数値パネル: 追加 or 完了 */}
+                {postGraphSubStep === 'number_more' && (
+                  <>
+                    <button style={{ ...btnPrimary, width: '100%' }}
+                      onClick={() => {
+                        botSay('🔢 次のカラムを選んでください。');
+                        setPostGraphSubStep('number_col');
+                      }}>
+                      🔢 もう1つ追加する
+                    </button>
+                    <button style={{ ...btnSecondary, width: '100%' }}
+                      onClick={() => {
+                        botSay('設定完了です！\nヘッダーの「グラフ追加」か「保存」ボタンを使ってください。');
+                        setStep('graph_added');
+                      }}>
+                      完了
+                    </button>
+                  </>
+                )}
+              </div>
+            );
+          })()}
+
+          {step === 'graph_added' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <button style={{ ...btnPrimary, width: '100%' }} onClick={handleAddAnotherGraph}>
-                + 別のグラフを追加する
-              </button>
+              <p style={{ fontSize: 12, color: '#64748b', margin: 0 }}>
+                ヘッダーの「グラフ追加」か「保存」ボタンを使ってください。
+              </p>
               <button
-                style={{ ...btnSuccess, width: '100%' }}
-                onClick={handleSaveDashboard}
-                disabled={addedGraphs.length === 0}
+                style={{ ...btnChip, textAlign: 'left' as const }}
+                onClick={() => {
+                  if (addedGraphs.length > 0) {
+                    const idx = addedGraphs.length - 1;
+                    setContinuationGraphIdx(idx);
+                    setPostGraphSubStep('alert_col');
+                    setStep('post_graph_prompt');
+                    botSay(`「${addedGraphs[idx].graph.title}」の設定を続けます。\n⚠️ アラートを設定しますか？\n対象カラムを選んでください。`);
+                  }
+                }}
               >
-                ダッシュボードを保存します
+                ⚙️ 直前のグラフの設定を続ける
               </button>
             </div>
-          )}
-
-          {isSaved && (
-            <button style={{ ...btnSuccess, width: '100%' }} onClick={() => navigate('/dashboards')}>
-              ダッシュボード一覧へ
-            </button>
           )}
         </div>
       </div>
 
       {/* 右: グリッドキャンバス */}
       <div style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-        {isSaved && generatedTitle && (
-          <div style={{ background: '#f0fdf4', padding: '10px 16px', borderBottom: '1px solid #bbf7d0', display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0 }}>
+        {addedGraphs.length > 0 && (
+          <div style={{ background: '#f0fdf4', padding: '8px 16px', borderBottom: '1px solid #bbf7d0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexShrink: 0, flexWrap: 'wrap' }}>
             <div>
-              <div style={{ fontSize: '11px', color: '#16a34a', fontWeight: 600 }}>AI自動生成タイトル</div>
-              <div style={{ fontSize: '15px', fontWeight: 700, color: '#1e293b' }}>{generatedTitle}</div>
+              <div style={{ fontSize: '11px', color: '#16a34a', fontWeight: 600 }}>
+                {isSaved ? `保存済み / グラフ ${addedGraphs.length}件` : `作成中 / グラフ ${addedGraphs.length}件`}
+              </div>
+              <div style={{ fontSize: '14px', fontWeight: 700, color: '#1e293b' }}>
+                {isSaved ? generatedTitle : '保存するとタイトルが自動生成されます'}
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', flexShrink: 0 }}>
+              <button style={headerBtnSt} onClick={handleAddAnotherGraph}>+ グラフ追加</button>
+              <button
+                style={{ ...headerBtnSt, background: '#22c55e', color: '#fff', borderColor: '#16a34a' }}
+                onClick={handleSaveDashboard}
+                disabled={addedGraphs.length === 0}
+              >
+                {isSaved ? '💾 再保存' : '💾 保存'}
+              </button>
+              <button style={headerBtnSt} onClick={() => setShowAlertListModal(true)}>⚠️ アラート一覧</button>
+              <button style={headerBtnSt} onClick={() => setShowAutoRefreshModal(true)}>🔄 自動更新設定</button>
+              <button
+                style={{ ...headerBtnSt, background: '#3b82f6', color: '#fff', borderColor: '#2563eb' }}
+                onClick={() => {
+                  setShowPreview(true);
+                  document.documentElement.requestFullscreen().catch(() => {});
+                }}
+              >
+                👁️ プレビュー
+              </button>
             </div>
           </div>
         )}
@@ -1803,6 +2169,10 @@ export default function CreatePage() {
           onEditGraph={graphId => {
             const idx = addedGraphs.findIndex(e => e.graph.graphId === graphId);
             if (idx >= 0) openSettings(idx);
+          }}
+          onAIChat={graphId => {
+            const idx = addedGraphs.findIndex(e => e.graph.graphId === graphId);
+            if (idx >= 0) handleContinueChat(idx);
           }}
         />
       </div>
@@ -1817,9 +2187,158 @@ export default function CreatePage() {
           onSave={handleSettingsSave}
           onAddPanel={panel => handleAddPanel(settingsModal.graphIdx, panel)}
           onDeletePanel={panelId => handleDeletePanel(settingsModal.graphIdx, panelId)}
-              onCopy={(params, title) => handleCopy(settingsModal.graphIdx, params, title)}
-              onContinueChat={() => handleContinueChat(settingsModal.graphIdx)}
+          onCopy={(params, title) => handleCopy(settingsModal.graphIdx, params, title)}
         />
+      )}
+
+      {/* 自動更新設定モーダル */}
+      {showAutoRefreshModal && (
+        <div style={styles.overlay} onClick={() => setShowAutoRefreshModal(false)}>
+          <div style={{ ...styles.modal, width: 500 }} onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+              <div style={{ fontSize: 16, fontWeight: 700 }}>🔄 自動更新設定</div>
+              <button style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 20, color: '#94a3b8' }} onClick={() => setShowAutoRefreshModal(false)}>×</button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 600, color: '#475569', marginBottom: 8 }}>更新する曜日</div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const).map(d => (
+                    <button
+                      key={d}
+                      type="button"
+                      style={autoRefreshDays.includes(d) ? { ...btnChipSm, ...btnChipSmActive } : btnChipSm}
+                      onClick={() => setAutoRefreshDays(prev => prev.includes(d) ? prev.filter(x => x !== d) : [...prev, d])}
+                    >
+                      {({ Mon: '月', Tue: '火', Wed: '水', Thu: '木', Fri: '金', Sat: '土', Sun: '日' } as Record<string, string>)[d]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 600, color: '#475569', marginBottom: 8 }}>
+                  更新時刻（複数設定可）
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {autoRefreshTimes.map((t, i) => (
+                    <div key={i} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                      <input
+                        type="time"
+                        style={{ ...inputStyle, flex: 'none', width: 120 }}
+                        value={t}
+                        onChange={e => setAutoRefreshTimes(prev => prev.map((v, j) => j === i ? e.target.value : v))}
+                      />
+                      <button
+                        type="button"
+                        style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#ef4444', fontSize: 14 }}
+                        onClick={() => setAutoRefreshTimes(prev => prev.filter((_, j) => j !== i))}
+                      >✕</button>
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    style={{ ...btnChipSm, width: 'fit-content' }}
+                    onClick={() => setAutoRefreshTimes(prev => [...prev, '08:00'])}
+                  >
+                    + 時刻を追加
+                  </button>
+                </div>
+              </div>
+              <div style={{ background: '#f8fafc', borderRadius: 8, padding: '10px 14px', fontSize: 12, color: '#64748b' }}>
+                設定中: {autoRefreshDays.length}曜日 / {autoRefreshTimes.length}回/日
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 20, paddingTop: 16, borderTop: '1px solid #e2e8f0' }}>
+              <button type="button" style={btnSecondary} onClick={() => setShowAutoRefreshModal(false)}>キャンセル</button>
+              <button type="button" style={btnPrimary} onClick={() => { setShowAutoRefreshModal(false); botSay(`自動更新を設定しました。\n${autoRefreshDays.join('/')} に ${autoRefreshTimes.join(', ')} で更新します。`); }}>保存</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* アラート設定一覧モーダル */}
+      {showAlertListModal && (
+        <div style={styles.overlay} onClick={() => setShowAlertListModal(false)}>
+          <div style={{ ...styles.modal, width: 600 }} onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+              <div style={{ fontSize: 16, fontWeight: 700 }}>⚠️ アラート設定一覧</div>
+              <button style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 20, color: '#94a3b8' }} onClick={() => setShowAlertListModal(false)}>×</button>
+            </div>
+            <div style={{ maxHeight: 400, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {addedGraphs.every(e => e.alertConditions.length === 0) ? (
+                <div style={{ textAlign: 'center', color: '#94a3b8', fontSize: 13, padding: '32px 0' }}>
+                  アラートが設定されていません。<br />グラフの「手動で設定」→「アラート設定」から設定できます。
+                </div>
+              ) : (
+                addedGraphs.map((entry, gi) =>
+                  entry.alertConditions.length === 0 ? null : (
+                    <div key={gi} style={{ border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden' }}>
+                      <div style={{ background: '#f8fafc', padding: '8px 14px', fontSize: 12, fontWeight: 700, color: '#1e293b', borderBottom: '1px solid #e2e8f0' }}>
+                        📊 {entry.graph.title}
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
+                        {entry.alertConditions.map((a, ai) => (
+                          <div key={ai} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px', borderBottom: ai < entry.alertConditions.length - 1 ? '1px solid #f1f5f9' : 'none' }}>
+                            <div style={{ flex: 1 }}>
+                              <span style={{ fontSize: 13, fontWeight: 600, color: '#1e293b' }}>{a.columnLabel}</span>
+                              <span style={{ fontSize: 11, color: '#94a3b8', marginLeft: 6 }}>({METRIC_LABELS[a.metric]})</span>
+                            </div>
+                            {a.upperLimit && (
+                              <div style={{ fontSize: 12, color: '#ef4444', background: '#fff1f2', padding: '2px 8px', borderRadius: 4 }}>
+                                上限: {a.upperLimit} {a.unit}
+                              </div>
+                            )}
+                            {a.lowerLimit && (
+                              <div style={{ fontSize: 12, color: '#f59e0b', background: '#fffbeb', padding: '2px 8px', borderRadius: 4 }}>
+                                下限: {a.lowerLimit} {a.unit}
+                              </div>
+                            )}
+                            <button
+                              type="button"
+                              style={{ ...btnChipSm, fontSize: 11 }}
+                              onClick={() => { openSettings(gi, 'alert'); setShowAlertListModal(false); }}
+                            >
+                              編集
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )
+                )
+              )}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16, paddingTop: 12, borderTop: '1px solid #e2e8f0' }}>
+              <button type="button" style={btnSecondary} onClick={() => setShowAlertListModal(false)}>閉じる</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* プレビュー（全画面）: アプリヘッダーを覆い、キャンバスのみ表示 */}
+      {showPreview && (
+        <div style={{ position: 'fixed', inset: 0, background: '#f1f5f9', zIndex: 9999 }}>
+          <DashboardCanvas
+            pages={canvasPages}
+            isEditing={false}
+          />
+          {/* 右上フロート閉じるボタン */}
+          <button
+            style={{
+              position: 'fixed', top: 12, right: 16, zIndex: 10000,
+              background: 'rgba(15,23,42,0.6)', color: '#fff',
+              border: 'none', borderRadius: 8,
+              padding: '6px 14px', cursor: 'pointer',
+              fontSize: 13, fontWeight: 600,
+            }}
+            onClick={() => {
+              setShowPreview(false);
+              if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+            }}
+          >
+            × 閉じる (Esc)
+          </button>
+        </div>
       )}
     </div>
   );
@@ -1854,6 +2373,7 @@ const btnSuccess: React.CSSProperties = { ...btnBase, background: '#22c55e', col
 const btnChip: React.CSSProperties = { ...btnBase, background: '#f1f5f9', color: '#334155', padding: '6px 12px', fontWeight: 500 };
 const btnChipSm: React.CSSProperties = { padding: '5px 10px', borderRadius: '6px', border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 500, background: '#f1f5f9', color: '#334155' };
 const btnChipSmActive: React.CSSProperties = { background: '#3b82f6', color: '#fff' };
+const headerBtnSt: React.CSSProperties = { padding: '5px 12px', borderRadius: '7px', border: '1px solid #d1fae5', cursor: 'pointer', fontSize: 12, fontWeight: 600, background: '#fff', color: '#166534' };
 
 const styles = {
   overlay: {

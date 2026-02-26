@@ -8,7 +8,6 @@ import DashboardListPage from './pages/DashboardListPage';
 import DashboardViewPage from './pages/DashboardViewPage';
 import CreatePage from './pages/CreatePage';
 import EditListPage from './pages/EditListPage';
-import EditPage from './pages/EditPage';
 import AdminPage from './pages/AdminPage';
 
 const App: React.FC = () => {
@@ -40,7 +39,7 @@ const App: React.FC = () => {
           <Route path="/dashboard/:id" element={<DashboardViewPage />} />
           <Route path="/create" element={<CreatePage />} />
           <Route path="/edit" element={<EditListPage user={user} />} />
-          <Route path="/edit/:id" element={<EditPage />} />
+          <Route path="/edit/:id" element={<CreatePage />} />
           {user.role === 'admin' && (
             <Route path="/admin" element={<AdminPage />} />
           )}

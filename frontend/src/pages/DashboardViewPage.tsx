@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { mockDashboards } from '../data/mockData';
 import type { Dashboard, DashboardPageData, CanvasPanel } from '../types';
@@ -13,6 +13,14 @@ const DashboardViewPage: React.FC = () => {
   const [drillPath, setDrillPath] = useState<string[]>([]);
   const [showAlertModal, setShowAlertModal] = useState(false);
   const [showAutoRefreshModal, setShowAutoRefreshModal] = useState(false);
+  const [showFullscreenSettingModal, setShowFullscreenSettingModal] = useState(false);
+  const [activePageIdx, setActivePageIdx] = useState(0);
+
+  // Fullscreen API で管理
+  const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
+  // 自動切り替え設定（全画面モーダルで設定）
+  const [autoRotate, setAutoRotate] = useState(false);
+  const [autoRotateInterval, setAutoRotateInterval] = useState(30); // 秒
 
   const canvasPages = useMemo<DashboardPageData[]>(() => {
     if (!db) return [{ pageId: 'page-1', title: 'ページ 1', panels: [] }];
@@ -48,6 +56,30 @@ const DashboardViewPage: React.FC = () => {
     return [{ pageId: 'page-1', title: 'ページ 1', panels }];
   }, [db]);
 
+  // Fullscreen API: ブラウザの全画面状態を監視
+  useEffect(() => {
+    const handler = () => setIsNativeFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', handler);
+    return () => document.removeEventListener('fullscreenchange', handler);
+  }, []);
+
+  // Fullscreen API: Esc で自動的に解除されるが、状態をリセット
+  const enterFullscreen = () => {
+    document.documentElement.requestFullscreen().catch(() => {});
+  };
+  const exitFullscreen = () => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  };
+
+  // 自動切り替え（全画面中かつ複数ページの場合）
+  useEffect(() => {
+    if (!autoRotate || !isNativeFullscreen || canvasPages.length <= 1) return;
+    const timer = setInterval(() => {
+      setActivePageIdx(prev => (prev + 1) % canvasPages.length);
+    }, autoRotateInterval * 1000);
+    return () => clearInterval(timer);
+  }, [autoRotate, isNativeFullscreen, autoRotateInterval, canvasPages.length]);
+
   if (!db) {
     return (
       <div className="main">
@@ -73,24 +105,66 @@ const DashboardViewPage: React.FC = () => {
   };
 
   return (
-    <div className="main">
-      {/* タイトル・操作 */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-        <div>
-          <h1 style={{ fontSize: 20, fontWeight: 700 }}>{db.title}</h1>
-          <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
-            <span className={`badge ${db.dataSource === 'oracle' ? 'badge--red' : 'badge--blue'}`}>
-              {db.dataSource === 'oracle' ? 'Oracle（リアルタイム）' : 'Snowflake'}
-            </span>
-            {db.dataSource === 'oracle' && (
-              <span className="alert-indicator alert-indicator--warning">⚠ 直近1日分のみ取得可能</span>
-            )}
-          </div>
+    <>
+      {/* 全画面オーバーレイ: Fullscreen APIでネイティブ全画面中はこちらが展開 */}
+      {isNativeFullscreen && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: '#f1f5f9' }}>
+          <DashboardCanvas
+            pages={canvasPages}
+            onPagesChange={() => {}}
+            isEditing={false}
+            activePageIdx={activePageIdx}
+            onActivePageChange={setActivePageIdx}
+          />
+          <button
+            onClick={exitFullscreen}
+            style={{
+              position: 'fixed', top: 12, right: 16, zIndex: 10000,
+              background: 'rgba(15,23,42,0.6)', color: '#fff',
+              border: 'none', borderRadius: 8,
+              padding: '6px 14px', cursor: 'pointer',
+              fontSize: 13, fontWeight: 600,
+            }}
+          >
+            × 閉じる (Esc)
+          </button>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button className="btn btn--secondary" onClick={() => setShowAlertModal(true)}>⚠️ アラート</button>
-          <button className="btn btn--secondary" onClick={() => setShowAutoRefreshModal(true)}>🔄 自動更新</button>
-          <button className="btn btn--primary" onClick={handleShare}>🔗 共有</button>
+      )}
+
+    <div className="main">
+      {/* コンパクトヘッダー情報バー */}
+      <div style={{
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: 8,
+        paddingBottom: 8,
+        borderBottom: '1px solid #e2e8f0',
+        minHeight: 40,
+      }}>
+        {/* 左側：タイトル + Snowflakeバッジ */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <h1 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>{db.title}</h1>
+          <span className={`badge ${db.dataSource === 'oracle' ? 'badge--red' : 'badge--blue'}`}>
+            {db.dataSource === 'oracle' ? 'Oracle' : 'Snowflake'}
+          </span>
+          {db.dataSource === 'oracle' && (
+            <span className="alert-indicator alert-indicator--warning">⚠ 直近1日分のみ</span>
+          )}
+        </div>
+
+        {/* 右側：操作ボタン */}
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <button className="btn btn--secondary btn--sm" onClick={() => setShowAlertModal(true)}>⚠️ アラート</button>
+          <button className="btn btn--secondary btn--sm" onClick={() => setShowAutoRefreshModal(true)}>🔄 自動更新</button>
+          <button className="btn btn--secondary btn--sm" onClick={handleShare}>🔗 共有</button>
+          <button
+            className="btn btn--secondary btn--sm"
+            onClick={() => setShowFullscreenSettingModal(true)}
+            title="全画面表示"
+          >
+            🖥️ 全画面
+          </button>
         </div>
       </div>
 
@@ -118,6 +192,8 @@ const DashboardViewPage: React.FC = () => {
           pages={canvasPages}
           onPagesChange={() => {}}
           isEditing={false}
+          activePageIdx={activePageIdx}
+          onActivePageChange={setActivePageIdx}
         />
       </div>
 
@@ -198,8 +274,59 @@ const DashboardViewPage: React.FC = () => {
         </div>
       )}
 
+      {/* 全画面表示設定モーダル: 自動切り替え設定のみ */}
+      {showFullscreenSettingModal && (
+        <div className="modal-overlay" onClick={() => setShowFullscreenSettingModal(false)}>
+          <div className="modal" onClick={e => e.stopPropagation()} role="dialog" aria-label="全画面表示設定">
+            <h2 className="modal__title">🖥️ 全画面 / 自動切り替え設定</h2>
+            <div className="form-group">
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 14 }}>
+                <input
+                  type="checkbox"
+                  checked={autoRotate}
+                  onChange={e => setAutoRotate(e.target.checked)}
+                />
+                ページを自動切り替える
+              </label>
+            </div>
+            {autoRotate && canvasPages.length > 1 && (
+              <div className="form-group">
+                <label style={{ fontSize: 13, fontWeight: 600, color: '#475569' }}>切り替え間隔（秒）</label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }}>
+                  <input
+                    type="number"
+                    min={3} max={300} step={1}
+                    value={autoRotateInterval}
+                    onChange={e => setAutoRotateInterval(Number(e.target.value))}
+                    style={{ width: 80, padding: '6px 10px', border: '1px solid #e2e8f0', borderRadius: 4, fontSize: 14 }}
+                  />
+                  <span style={{ color: '#64748b', fontSize: 13 }}>秒（3〜300）</span>
+                </div>
+              </div>
+            )}
+            {autoRotate && canvasPages.length <= 1 && (
+              <p style={{ fontSize: 12, color: '#94a3b8' }}>ページが1枚のため自動切り替えは機能しません。</p>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 20 }}>
+              <button className="btn btn--secondary" onClick={() => setShowFullscreenSettingModal(false)}>キャンセル</button>
+              <button
+                className="btn btn--primary"
+                onClick={() => {
+                  setShowFullscreenSettingModal(false);
+                  setActivePageIdx(0);
+                  enterFullscreen();
+                }}
+              >
+                🖥️ 全画面を開始
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
 
     </div>
+    </>
   );
 };
 

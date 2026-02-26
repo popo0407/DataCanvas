@@ -76,7 +76,7 @@ function PanelGraph({ panel }: { panel: CanvasPanel }) {
             {pdata.map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
           </Pie>
           <Tooltip />
-          <Legend wrapperStyle={{ fontSize: 12 }} />
+          <Legend wrapperStyle={{ fontSize: 24 }} />
         </PieChart>
       </ResponsiveContainer>
     );
@@ -87,16 +87,16 @@ function PanelGraph({ panel }: { panel: CanvasPanel }) {
         <LineChart data={data} margin={{ top: 4, right: 8, bottom: 4, left: 0 }}>
           <XAxis 
             dataKey={xKey} 
-            tick={{ fontSize: 12 }}
-            label={{ value: xAxisLabel, position: 'insideBottomRight', offset: -3, fontSize: 11 }}
+            tick={{ fontSize: 24 }}
+            label={{ value: xAxisLabel, position: 'insideBottomRight', offset: -3, fontSize: 22 }}
           />
           <YAxis 
-            tick={{ fontSize: 12 }} 
-            width={36}
-            label={{ value: yAxisLabel, angle: -90, position: 'insideLeft', fontSize: 10 }}
+            tick={{ fontSize: 24 }} 
+            width={56}
+            label={{ value: yAxisLabel, angle: -90, position: 'insideLeft', fontSize: 20 }}
           />
           <Tooltip />
-          <Legend wrapperStyle={{ fontSize: 12 }} />
+          <Legend wrapperStyle={{ fontSize: 24 }} />
           {dataKeys.map((k, i) => (
             <Line key={k} dataKey={k} stroke={PIE_COLORS[i % PIE_COLORS.length]} strokeWidth={2} dot={false} />
           ))}
@@ -109,16 +109,16 @@ function PanelGraph({ panel }: { panel: CanvasPanel }) {
       <BarChart data={data} margin={{ top: 4, right: 8, bottom: 4, left: 0 }}>
         <XAxis 
           dataKey={xKey} 
-          tick={{ fontSize: 12 }}
-          label={{ value: xAxisLabel, position: 'insideBottomRight', offset: -3, fontSize: 11 }}
+          tick={{ fontSize: 24 }}
+          label={{ value: xAxisLabel, position: 'insideBottomRight', offset: -3, fontSize: 22 }}
         />
         <YAxis 
-          tick={{ fontSize: 12 }} 
-          width={36}
-          label={{ value: yAxisLabel, angle: -90, position: 'insideLeft', fontSize: 10 }}
+          tick={{ fontSize: 24 }} 
+          width={56}
+          label={{ value: yAxisLabel, angle: -90, position: 'insideLeft', fontSize: 20 }}
         />
         <Tooltip />
-        <Legend wrapperStyle={{ fontSize: 12 }} />
+        <Legend wrapperStyle={{ fontSize: 24 }} />
         {dataKeys.map((k, i) => (
           <Bar key={k} dataKey={k} fill={PIE_COLORS[i % PIE_COLORS.length]} />
         ))}
@@ -130,7 +130,7 @@ function PanelGraph({ panel }: { panel: CanvasPanel }) {
 // ─── 数値パネル ────────────────────────────────────────
 function PanelNumber({ config, tileH }: { config: CanvasNumberConfig; tileH: number }) {
   const valueFontSize = Math.max(12, Math.min(tileH * 1.4, 48));
-  const labelFontSize = Math.max(9, Math.min(tileH * 0.5, 14));
+  const labelFontSize = Math.max(12, Math.min(tileH * 0.5, 18));
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', gap: 4 }}>
       <div style={{ fontSize: labelFontSize, color: '#64748b', fontWeight: 600, textAlign: 'center' }}>{config.title}</div>
@@ -251,8 +251,10 @@ export interface DashboardCanvasProps {
   /** CreatePage から渡された「追加するパネル」。追加後は onPanelConsumed で通知する */
   pendingPanel?: Omit<CanvasPanel, 'id' | 'x' | 'y'> | null;
   onPanelConsumed?: () => void;
-  /** グラフパネルの設定ボタン押下時に呼び出す（graphId を渡す） */
+  /** グラフパネルの「手動で設定」ボタン押下時に呼び出す（graphId を渡す） */
   onEditGraph?: (graphId: string) => void;
+  /** グラフパネルの「AIと対話して設定」ボタン押下時に呼び出す（graphId を渡す） */
+  onAIChat?: (graphId: string) => void;
 }
 
 export function DashboardCanvas({
@@ -264,11 +266,15 @@ export function DashboardCanvas({
   pendingPanel,
   onPanelConsumed,
   onEditGraph,
+  onAIChat,
 }: DashboardCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const scrollAreaRef = useRef<HTMLDivElement>(null);
   const [canvasWidth, setCanvasWidth] = useState(800);
+  const [canvasAreaHeight, setCanvasAreaHeight] = useState(800);
   const [internalActiveIdx, setInternalActiveIdx] = useState(0);
   const [textDialog, setTextDialog] = useState<{ panelId: string | null; mode: 'add' | 'edit' } | null>(null);
+  const [hoveredSide, setHoveredSide] = useState<'left' | 'right' | null>(null);
 
   const activeIdx = ctrlActiveIdx ?? internalActiveIdx;
   const setActiveIdx = useCallback(
@@ -278,6 +284,27 @@ export function DashboardCanvas({
     },
     [onActivePageChange],
   );
+
+  const goPrev = useCallback(() => {
+    if (pages.length <= 1) return;
+    setActiveIdx((activeIdx - 1 + pages.length) % pages.length);
+  }, [activeIdx, pages.length, setActiveIdx]);
+
+  const goNext = useCallback(() => {
+    if (pages.length <= 1) return;
+    setActiveIdx((activeIdx + 1) % pages.length);
+  }, [activeIdx, pages.length, setActiveIdx]);
+
+  // 閲覧モード: 左右キーボードでページ切り替え
+  useEffect(() => {
+    if (isEditing) return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft') goPrev();
+      else if (e.key === 'ArrowRight') goNext();
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [isEditing, goPrev, goNext]);
 
   const activePage: DashboardPageData | undefined = pages[activeIdx];
 
@@ -291,6 +318,19 @@ export function DashboardCanvas({
     });
     ro.observe(containerRef.current);
     setCanvasWidth(containerRef.current.offsetWidth);
+    return () => ro.disconnect();
+  }, []);
+
+  // 閲覧モード: スクロールエリアの高さを監視してtileSizeを縦方向にも合わせる
+  useEffect(() => {
+    if (!scrollAreaRef.current) return;
+    const ro = new ResizeObserver(entries => {
+      for (const e of entries) {
+        setCanvasAreaHeight(e.contentRect.height);
+      }
+    });
+    ro.observe(scrollAreaRef.current);
+    setCanvasAreaHeight(scrollAreaRef.current.offsetHeight);
     return () => ro.disconnect();
   }, []);
 
@@ -342,7 +382,10 @@ export function DashboardCanvas({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingPanel]);
 
-  const tileSize = canvasWidth / GRID_COLS;
+  // 縦横どちらも収まる小さい方のtileSizeを採用（編集・閲覧ともスクロールなし）
+  const tileSizeByWidth = canvasWidth / GRID_COLS;
+  const tileSizeByHeight = Math.max((canvasAreaHeight - 24) / GRID_ROWS, 8); // 24=padding
+  const tileSize = Math.min(tileSizeByWidth, tileSizeByHeight);
   const canvasHeight = tileSize * GRID_ROWS;
 
   // ─── ページ操作 ─────────────────────────────────────
@@ -451,7 +494,8 @@ export function DashboardCanvas({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: '#f1f5f9' }}>
 
-      {/* ページタブバー */}
+      {/* ページタブバー: 編集モードのみ表示 */}
+      {isEditing && (
       <div style={{
         display: 'flex', alignItems: 'center', gap: 0,
         background: '#fff', borderBottom: '1px solid #e2e8f0',
@@ -520,9 +564,61 @@ export function DashboardCanvas({
           </div>
         )}
       </div>
+      )} {/* end isEditing tab bar */}
 
-      {/* キャンバスエリア */}
-      <div style={{ flex: 1, overflow: 'auto', padding: 12 }}>
+      {/* キャンバスエリア（閲覧時は左右ホバー矢印付き） */}
+      <div
+        ref={scrollAreaRef}
+        style={{ flex: 1, overflow: 'hidden', padding: 12, position: 'relative' }}
+      >
+        {/* 左ホバー矢印 */}
+        {!isEditing && pages.length > 1 && (
+          <div
+            onMouseEnter={() => setHoveredSide('left')}
+            onMouseLeave={() => setHoveredSide(null)}
+            style={{
+              position: 'absolute', left: 0, top: 0, bottom: 0, width: 72,
+              zIndex: 10, display: 'flex', alignItems: 'center', justifyContent: 'flex-start',
+              paddingLeft: 8,
+            }}
+          >
+            {hoveredSide === 'left' && (
+              <button
+                onClick={goPrev}
+                style={{
+                  background: 'rgba(15,23,42,0.55)', color: '#fff', border: 'none',
+                  borderRadius: '50%', width: 44, height: 44, fontSize: 22,
+                  cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  boxShadow: '0 2px 8px rgba(0,0,0,0.3)', flexShrink: 0,
+                }}
+              >‹</button>
+            )}
+          </div>
+        )}
+        {/* 右ホバー矢印 */}
+        {!isEditing && pages.length > 1 && (
+          <div
+            onMouseEnter={() => setHoveredSide('right')}
+            onMouseLeave={() => setHoveredSide(null)}
+            style={{
+              position: 'absolute', right: 0, top: 0, bottom: 0, width: 72,
+              zIndex: 10, display: 'flex', alignItems: 'center', justifyContent: 'flex-end',
+              paddingRight: 8,
+            }}
+          >
+            {hoveredSide === 'right' && (
+              <button
+                onClick={goNext}
+                style={{
+                  background: 'rgba(15,23,42,0.55)', color: '#fff', border: 'none',
+                  borderRadius: '50%', width: 44, height: 44, fontSize: 22,
+                  cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  boxShadow: '0 2px 8px rgba(0,0,0,0.3)', flexShrink: 0,
+                }}
+              >›</button>
+            )}
+          </div>
+        )}
         <div
           ref={containerRef}
           style={{ position: 'relative', width: '100%', maxWidth: '100%' }}
@@ -596,15 +692,29 @@ export function DashboardCanvas({
                           : 'テキスト'}
                       </span>
                       <div style={{ display: 'flex', gap: 2 }}>
-                        {p.type === 'graph' && onEditGraph && (
-                          <button
-                            type="button"
-                            style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#3b82f6', fontSize: 10, padding: '0 2px' }}
-                            onClick={() => onEditGraph(p.graphConfig!.graphPanel.graphId)}
-                            aria-label="グラフ設定"
-                          >
-                            ⚙️
-                          </button>
+                        {p.type === 'graph' && (onEditGraph || onAIChat) && (
+                          <>
+                            {onEditGraph && (
+                              <button
+                                type="button"
+                                style={panelActionBtnSt}
+                                onClick={() => onEditGraph(p.graphConfig!.graphPanel.graphId)}
+                                aria-label="手動で設定"
+                              >
+                                🔧 手動で設定
+                              </button>
+                            )}
+                            {onAIChat && (
+                              <button
+                                type="button"
+                                style={{ ...panelActionBtnSt, background: '#f0fdf4', color: '#16a34a', borderColor: '#bbf7d0' }}
+                                onClick={() => onAIChat(p.graphConfig!.graphPanel.graphId)}
+                                aria-label="AIと対話して設定"
+                              >
+                                🤖 AIと対話
+                              </button>
+                            )}
+                          </>
                         )}
                         {p.type === 'text' && (
                           <button
@@ -631,7 +741,7 @@ export function DashboardCanvas({
                   <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', position: 'relative', display: 'flex', flexDirection: 'column' }}>
                     {/* 閲覧時はグラフタイトルを表示 */}
                     {!isEditing && p.type === 'graph' && p.graphConfig && (
-                      <div style={{ fontSize: 11, fontWeight: 600, color: '#475569', padding: '4px 8px 2px', textAlign: 'center', flexShrink: 0 }}>
+                      <div style={{ fontSize: 22, fontWeight: 600, color: '#475569', padding: '4px 8px 2px', textAlign: 'center', flexShrink: 0 }}>
                         {p.graphConfig.graphPanel.title}
                       </div>
                     )}
@@ -718,4 +828,9 @@ const toolbarBtnSt: React.CSSProperties = {
   padding: '5px 10px', borderRadius: 7, border: '1px solid #e2e8f0',
   background: '#f8fafc', cursor: 'pointer', fontSize: 11, fontWeight: 600, color: '#1e293b',
   whiteSpace: 'nowrap',
+};
+const panelActionBtnSt: React.CSSProperties = {
+  padding: '1px 6px', borderRadius: 4, border: '1px solid #bfdbfe',
+  background: '#eff6ff', cursor: 'pointer', fontSize: 9, fontWeight: 600,
+  color: '#2563eb', whiteSpace: 'nowrap',
 };
