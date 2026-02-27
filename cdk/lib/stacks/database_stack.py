@@ -35,7 +35,9 @@ class DatabaseStack(Stack):
             ),
             billing_mode=dynamodb.BillingMode.PAY_PER_REQUEST,
             removal_policy=removal,
-            point_in_time_recovery=env_name == "prod",
+            point_in_time_recovery_specification=dynamodb.PointInTimeRecoverySpecification(
+                point_in_time_recovery_enabled=env_name == "prod"
+            ),
         )
         self.dashboards_table.add_global_secondary_index(
             index_name="OwnerIndex",
