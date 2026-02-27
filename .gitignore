@@ -21,8 +21,9 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
-lib64/
+# lib/ and lib64/ - only at root level (not cdk/lib/)
+/lib/
+/lib64/
 parts/
 sdist/
 var/
@@ -54,6 +55,18 @@ Thumbs.db
 # Logs
 *.log
 logs/
+
+# CDK
+cdk.out/
+.cdk.staging/
+
+# AWS
+.aws/
+
+# pytest
+.pytest_cache/
+htmlcov/
+.coverage
 
 # Temporary files
 *.tmp
